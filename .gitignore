@@ -1,0 +1,36 @@
+# Cache OSM (graphes et POI téléchargés)
+sectors/
+
+# Python
+__pycache__/
+*.py[cod]
+*.pyo
+.Python
+*.egg-info/
+dist/
+build/
+.eggs/
+
+# Environnements virtuels
+.venv/
+venv/
+env/
+.env
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Sorties matplotlib
+*.png
+*.pdf
+
+# Jupyter
+.ipynb_checkpoints/
+*.ipynb

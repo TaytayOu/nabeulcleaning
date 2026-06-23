@@ -1,0 +1,346 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Collecte des dechets — Nabeul</title>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"/>
+<style>
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body { font-family: system-ui, sans-serif; display: flex; height: 100vh; overflow: hidden; background: #f5f5f0; }
+
+/* ── panneau gauche ── */
+#panel {
+  width: 320px; min-width: 280px; max-width: 380px;
+  display: flex; flex-direction: column;
+  background: #fff; border-right: 1px solid #ddd;
+  z-index: 1000; overflow: hidden;
+}
+#panel-header {
+  padding: 16px 18px 12px;
+  background: #1a6b3c; color: #fff;
+}
+#panel-header h1 { font-size: 15px; font-weight: 600; letter-spacing: .3px; }
+#panel-header p  { font-size: 11px; opacity: .75; margin-top: 3px; }
+
+#panel-body { flex: 1; overflow-y: auto; padding: 14px 16px; }
+
+/* controles */
+.ctrl-label { font-size: 11px; font-weight: 600; color: #555; text-transform: uppercase; letter-spacing: .5px; margin-bottom: 5px; }
+select, input[type=number] {
+  width: 100%; padding: 7px 10px; border: 1px solid #ccc; border-radius: 6px;
+  font-size: 13px; background: #fafafa; margin-bottom: 12px;
+}
+select:focus, input:focus { outline: none; border-color: #1a6b3c; }
+
+#btn-run {
+  width: 100%; padding: 10px; background: #1a6b3c; color: #fff;
+  border: none; border-radius: 8px; font-size: 14px; font-weight: 600;
+  cursor: pointer; transition: background .15s;
+}
+#btn-run:hover  { background: #145530; }
+#btn-run:active { background: #0e3d22; }
+#btn-run:disabled { background: #aaa; cursor: wait; }
+
+/* spinner */
+#spinner {
+  display: none; align-items: center; gap: 8px;
+  margin-top: 12px; font-size: 12px; color: #666;
+}
+#spinner.active { display: flex; }
+.spin {
+  width: 16px; height: 16px; border: 2px solid #ddd;
+  border-top-color: #1a6b3c; border-radius: 50%;
+  animation: spin .7s linear infinite;
+}
+@keyframes spin { to { transform: rotate(360deg); } }
+
+/* stats */
+#stats { margin-top: 16px; }
+.stat-card {
+  background: #f8faf8; border: 1px solid #d9ead9; border-radius: 8px;
+  padding: 12px 14px; margin-bottom: 10px;
+}
+.stat-card h3 { font-size: 12px; color: #1a6b3c; font-weight: 600; margin-bottom: 8px; }
+.stat-row { display: flex; justify-content: space-between; font-size: 12px; padding: 2px 0; }
+.stat-row .val { font-weight: 600; color: #222; }
+.stat-highlight {
+  background: #e8f5e9; border-color: #a5d6a7; padding: 10px 14px;
+  border-radius: 8px; margin-bottom: 10px;
+  font-size: 12px; color: #2e7d32; font-weight: 600;
+}
+
+/* vehicules */
+#vehicules { margin-top: 6px; }
+.veh-row {
+  display: flex; align-items: center; gap: 8px;
+  font-size: 11px; padding: 4px 0; border-bottom: 1px solid #eee;
+}
+.veh-row:last-child { border-bottom: none; }
+.veh-dot { width: 10px; height: 10px; border-radius: 50%; flex-shrink: 0; }
+.veh-name { flex: 1; color: #333; }
+.veh-stats { color: #666; }
+
+/* couches */
+#layers { margin-top: 16px; }
+.layer-row {
+  display: flex; align-items: center; gap: 8px;
+  font-size: 12px; padding: 5px 0; cursor: pointer;
+}
+.layer-row input { width: 14px; height: 14px; cursor: pointer; accent-color: #1a6b3c; }
+
+/* legende POI */
+#legend-poi { margin-top: 16px; }
+.poi-row { display: flex; align-items: center; gap: 7px; font-size: 11px; padding: 3px 0; }
+.poi-dot { width: 10px; height: 10px; border-radius: 50%; border: 1px solid rgba(0,0,0,.2); flex-shrink: 0; }
+
+/* carte */
+#map { flex: 1; }
+</style>
+</head>
+<body>
+
+<div id="panel">
+  <div id="panel-header">
+    <h1>Collecte des dechets — Nabeul</h1>
+    <p>Probleme du Postier Chinois</p>
+  </div>
+
+  <div id="panel-body">
+
+    <div class="ctrl-label">Zone</div>
+    <select id="sel-zone">
+      <option value="nabeul_centre">Nabeul Centre</option>
+      <option value="dar_chaabane">Dar Chaabane</option>
+      <option value="beni_khiar">Beni Khiar</option>
+    </select>
+
+    <div class="ctrl-label">Scenario</div>
+    <select id="sel-scenario">
+      <option value="1">1 — Reference (1 camion, cout minimal)</option>
+      <option value="2">2 — Zones prioritaires (marches, mosquees)</option>
+      <option value="3">3 — Flotte multi-vehicules</option>
+    </select>
+
+    <div class="ctrl-label">Temps cible (heures, optionnel)</div>
+    <input type="number" id="inp-temps" min="1" max="48" step="0.5" placeholder="ex: 6">
+
+    <button id="btn-run" onclick="lancerScenario()">Calculer et afficher</button>
+
+    <div id="spinner">
+      <div class="spin"></div>
+      <span id="spinner-msg">Calcul en cours...</span>
+    </div>
+
+    <div id="stats"></div>
+
+    <div id="vehicules"></div>
+
+    <div id="layers" style="display:none">
+      <div class="ctrl-label" style="margin-top:4px">Couches</div>
+      <label class="layer-row">
+        <input type="checkbox" id="chk-circuit" checked onchange="toggleLayer('circuit')">
+        Circuit de collecte
+      </label>
+      <label class="layer-row">
+        <input type="checkbox" id="chk-prio" onchange="toggleLayer('prio')">
+        Zones prioritaires
+      </label>
+      <label class="layer-row">
+        <input type="checkbox" id="chk-pois" checked onchange="toggleLayer('pois')">
+        Points d'interet
+      </label>
+      <label class="layer-row">
+        <input type="checkbox" id="chk-fond" onchange="toggleLayer('fond')">
+        Reseau routier (fond)
+      </label>
+    </div>
+
+    <div id="legend-poi" style="display:none">
+      <div class="ctrl-label" style="margin-top:12px">Legende POI</div>
+      <div class="poi-row"><div class="poi-dot" style="background:#e41a1c"></div>Marche</div>
+      <div class="poi-row"><div class="poi-dot" style="background:#ff7f00"></div>Hopital / Clinique</div>
+      <div class="poi-row"><div class="poi-dot" style="background:#4daf4a"></div>Ecole</div>
+      <div class="poi-row"><div class="poi-dot" style="background:#377eb8"></div>Mosquee</div>
+      <div class="poi-row"><div class="poi-dot" style="background:#984ea3"></div>Restaurant</div>
+    </div>
+
+  </div>
+</div>
+
+<div id="map"></div>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script>
+const MAP_CENTER = [36.456, 10.734];
+const MAP_ZOOM   = 14;
+
+const map = L.map("map", { center: MAP_CENTER, zoom: MAP_ZOOM });
+
+L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
+  attribution: '&copy; <a href="https://openstreetmap.org">OpenStreetMap</a>',
+  maxZoom: 19
+}).addTo(map);
+
+const layers = { circuit: null, prio: null, pois: null, fond: null };
+
+function toggleLayer(nom) {
+  const layer = layers[nom];
+  const chk   = document.getElementById("chk-" + nom);
+  if (!layer) return;
+  if (chk.checked) { map.addLayer(layer); }
+  else             { map.removeLayer(layer); }
+}
+
+function clearLayers() {
+  const noms = Object.keys(layers);
+  let i = 0;
+  while (i < noms.length) {
+    if (layers[noms[i]]) {
+      map.removeLayer(layers[noms[i]]);
+      layers[noms[i]] = null;
+    }
+    i++;
+  }
+}
+
+function couleurCircuit(feature) {
+  return { color: feature.properties.couleur || "#1f78b4", weight: 2.5, opacity: .85 };
+}
+function couleurFond(feature) {
+  return { color: "#ccc", weight: 1, opacity: .5 };
+}
+function couleurPrio(feature) {
+  return { color: "#000", weight: 3, opacity: .7, dashArray: "6 4" };
+}
+
+function creerMarqueurPoi(feature, latlng) {
+  const couleur = feature.properties.couleur || "#888";
+  const label   = feature.properties.label   || feature.properties.type;
+  const icone = L.divIcon({
+    className: "",
+    html: '<div style="width:12px;height:12px;border-radius:50%;background:' + couleur +
+          ';border:2px solid rgba(0,0,0,.35);box-shadow:0 1px 3px rgba(0,0,0,.3)"></div>',
+    iconSize: [12, 12], iconAnchor: [6, 6]
+  });
+  const marqueur = L.marker(latlng, { icon: icone });
+  marqueur.bindPopup("<b>" + label + "</b>", { maxWidth: 160 });
+  return marqueur;
+}
+
+function afficherStats(data) {
+  const s = data.stats;
+  let html = "";
+
+  html += '<div class="stat-card"><h3>Resultats</h3>';
+  html += '<div class="stat-row"><span>' + s.nom.split("-")[0].trim() + '</span></div>';
+  html += '<div class="stat-row"><span>Distance totale</span><span class="val">' + s.distance_km + ' km</span></div>';
+  html += '<div class="stat-row"><span>Doublons</span><span class="val">' + s.distance_extra_km + ' km (' + s.pourcentage_doublon + '%)</span></div>';
+  if (s.distance_liaison_km > 0) {
+    html += '<div class="stat-row"><span>Liaisons a vide</span><span class="val">' + s.distance_liaison_km + ' km</span></div>';
+  }
+  html += '<div class="stat-row"><span>Temps estime</span><span class="val">' + s.nb_heures + ' h</span></div>';
+  html += '<div class="stat-row"><span>Cout total</span><span class="val">' + s.cout_total + ' DT</span></div>';
+  html += '<div class="stat-row"><span>Rues couvertes</span><span class="val">' + s.nb_rues + ' / ' + s.nb_rues + '</span></div>';
+  html += '</div>';
+
+  if (s.temps_prioritaires_h) {
+    html += '<div class="stat-highlight">Zones prioritaires terminees apres ' + s.temps_prioritaires_h + ' h (' + (s.nb_pois_prioritaires || 0) + ' POI)</div>';
+  }
+  if (s.temps_un_vehicule_h && s.nb_vehicules > 1) {
+    html += '<div class="stat-highlight">1 camion seul : ' + s.temps_un_vehicule_h + ' h &rarr; ' + s.nb_vehicules + ' camions : ' + s.nb_heures + ' h</div>';
+  }
+
+  document.getElementById("stats").innerHTML = html;
+
+  let htmlV = "";
+  if (s.detail_zones && s.detail_zones.length > 0) {
+    htmlV += '<div class="ctrl-label" style="margin-top:4px">Vehicules</div>';
+    let vi = 0;
+    while (vi < s.detail_zones.length) {
+      const dz = s.detail_zones[vi];
+      htmlV += '<div class="veh-row">';
+      htmlV += '<div class="veh-dot" style="background:' + dz.couleur + '"></div>';
+      htmlV += '<div class="veh-name">' + dz.vehicule + '</div>';
+      htmlV += '<div class="veh-stats">' + dz.distance_km + ' km &middot; ' + dz.temps_h + ' h</div>';
+      htmlV += '</div>';
+      vi++;
+    }
+  }
+  document.getElementById("vehicules").innerHTML = htmlV;
+}
+
+async function lancerScenario() {
+  const zone     = document.getElementById("sel-zone").value;
+  const scenario = document.getElementById("sel-scenario").value;
+  const temps    = document.getElementById("inp-temps").value;
+
+  const btn = document.getElementById("btn-run");
+  const sp  = document.getElementById("spinner");
+  const msg = document.getElementById("spinner-msg");
+
+  btn.disabled = true;
+  sp.className = "active";
+  msg.textContent = "Telechargement du graphe...";
+
+  clearLayers();
+  document.getElementById("stats").innerHTML = "";
+  document.getElementById("vehicules").innerHTML = "";
+
+  try {
+    let url = "/api/run?zone=" + zone + "&scenario=" + scenario;
+    if (temps) url += "&temps_cible=" + temps;
+
+    msg.textContent = "Calcul du circuit (peut prendre 1-2 min)...";
+    const resp = await fetch(url);
+    if (!resp.ok) throw new Error("Erreur serveur : " + resp.status);
+    const data = await resp.json();
+
+    msg.textContent = "Affichage de la carte...";
+
+    layers.circuit = L.geoJSON(data.circuit, { style: couleurCircuit });
+    if (document.getElementById("chk-circuit").checked) map.addLayer(layers.circuit);
+
+    if (data.prioritaires) {
+      layers.prio = L.geoJSON(data.prioritaires, { style: couleurPrio });
+      if (document.getElementById("chk-prio").checked) map.addLayer(layers.prio);
+    }
+
+    if (data.pois) {
+      layers.pois = L.geoJSON(data.pois, { pointToLayer: creerMarqueurPoi });
+      if (document.getElementById("chk-pois").checked) map.addLayer(layers.pois);
+    }
+
+    if (layers.circuit) map.fitBounds(layers.circuit.getBounds(), { padding: [20, 20] });
+
+    afficherStats(data);
+    document.getElementById("layers").style.display = "block";
+    document.getElementById("legend-poi").style.display = "block";
+
+  } catch (err) {
+    document.getElementById("stats").innerHTML =
+      '<div style="color:#c00;font-size:12px;margin-top:8px">Erreur : ' + err.message + '</div>';
+  }
+
+  btn.disabled = false;
+  sp.className = "";
+}
+
+async function chargerFond(zone) {
+  try {
+    const resp = await fetch("/api/graphe?zone=" + zone);
+    const data = await resp.json();
+    layers.fond = L.geoJSON(data, { style: couleurFond });
+  } catch (e) { /* silencieux */ }
+}
+
+document.getElementById("sel-zone").addEventListener("change", function() {
+  clearLayers();
+  document.getElementById("stats").innerHTML = "";
+  document.getElementById("vehicules").innerHTML = "";
+  document.getElementById("layers").style.display = "none";
+  document.getElementById("legend-poi").style.display = "none";
+});
+</script>
+</body>
+</html>
